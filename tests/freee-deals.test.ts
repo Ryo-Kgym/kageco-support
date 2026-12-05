@@ -85,6 +85,25 @@ test("passes single filters to freee, paginates deals, and includes unassigned d
   assert.equal(clear.nextOffset, null);
 });
 
+test("filters for unassigned partners alone or alongside registered partners", async () => {
+  const rows = [apiDeal, { ...apiDeal, id: 6, partner_id: 3 }, { ...apiDeal, id: 7, partner_id: null }];
+  const fetcher: typeof fetch = async (input) => {
+    const query = new URL(String(input)).searchParams;
+    assert.equal(query.has("partner_id"), false);
+    return Response.json({ deals: rows, meta: { total_count: rows.length } });
+  };
+  const filters = { startDate: "", endDate: "", accountItemIds: [] };
+  const onlyUnassigned = await searchFreeeDeals({
+    ...connection, offset: 0, fetcher, filters: { ...filters, partnerIds: [null] },
+  });
+  assert.deepEqual(onlyUnassigned.deals.map(({ id }) => id), [7]);
+
+  const mixed = await searchFreeeDeals({
+    ...connection, offset: 0, fetcher, filters: { ...filters, partnerIds: [2, null] },
+  });
+  assert.deepEqual(mixed.deals.map(({ id }) => id), [5, 7]);
+});
+
 test("loads masters with their official IDs and retains options from later pages", async () => {
   const needed = new Set(["/api/1/partners", "/api/1/account_items", "/api/1/taxes/companies/123", "/api/1/tags"]);
   const fetcher: typeof fetch = async (input) => {

@@ -127,7 +127,9 @@ export async function searchFreeeDeals({
   const query = companyQuery(companyId);
   if (filters.startDate) query.set("start_issue_date", filters.startDate);
   if (filters.endDate) query.set("end_issue_date", filters.endDate);
-  if (filters.partnerIds.length === 1) query.set("partner_id", String(filters.partnerIds[0]));
+  if (filters.partnerIds.length === 1 && filters.partnerIds[0] !== null) {
+    query.set("partner_id", String(filters.partnerIds[0]));
+  }
   if (filters.accountItemIds.length === 1) query.set("account_item_id", String(filters.accountItemIds[0]));
   query.set("limit", String(apiDealPageSize));
 
@@ -143,7 +145,7 @@ export async function searchFreeeDeals({
     const allRowsRead = rows.length === 0 || (total === undefined ? rows.length < apiDealPageSize : nextOffset + rows.length >= total);
     for (const [index, row] of rows.entries()) {
       const deal = dealSummary(row, companyId);
-      if (partnerIds.size && (deal.partnerId === null || !partnerIds.has(deal.partnerId))) continue;
+      if (partnerIds.size && !partnerIds.has(deal.partnerId)) continue;
       if (accountItemIds.size && !deal.accountItemIds.some((id) => accountItemIds.has(id))) continue;
       deals.push(deal);
       if (deals.length === resultPageSize) {

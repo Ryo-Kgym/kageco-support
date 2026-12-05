@@ -26,8 +26,9 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
-function isIdList(value: unknown): value is number[] {
-  return Array.isArray(value) && Array.from(value).every(isPositiveInteger) && new Set(value).size === value.length;
+function isIdList(value: unknown, allowUnassigned = false) {
+  return Array.isArray(value) && Array.from(value).every((id) => isPositiveInteger(id) || (allowUnassigned && id === null)) &&
+    new Set(value).size === value.length;
 }
 
 function isDate(value: unknown): value is string {
@@ -40,7 +41,7 @@ function isDealFilters(value: unknown): value is FreeeDealFilters {
   if (!isRecord(value)) return false;
   const { startDate, endDate, partnerIds, accountItemIds } = value;
   return (startDate === "" || isDate(startDate)) && (endDate === "" || isDate(endDate)) &&
-    (!startDate || !endDate || startDate <= endDate) && isIdList(partnerIds) && isIdList(accountItemIds);
+    (!startDate || !endDate || startDate <= endDate) && isIdList(partnerIds, true) && isIdList(accountItemIds);
 }
 
 function isDealEdit(value: unknown): value is FreeeDealEdit {

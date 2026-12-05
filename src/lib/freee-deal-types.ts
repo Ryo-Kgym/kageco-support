@@ -1,7 +1,7 @@
 export type FreeeDealFilters = {
   startDate: string;
   endDate: string;
-  partnerIds: number[];
+  partnerIds: (number | null)[];
   accountItemIds: number[];
 };
 

@@ -19,17 +19,19 @@ function includeExisting(options: FreeeDealMaster[], ids: number[]) {
   return [...options, ...missing.map((id) => ({ id, name: `現在の値（ID ${id}）` }))];
 }
 
-function MasterChoices({ options, selected, onChange }: {
-  options: FreeeDealMaster[];
-  selected: number[];
-  onChange: (ids: number[]) => void;
+type Choice<Id extends number | null> = { id: Id; name: string };
+
+function MasterChoices<Id extends number | null>({ options, selected, onChange }: {
+  options: Choice<Id>[];
+  selected: Id[];
+  onChange: (ids: Id[]) => void;
 }) {
   if (options.length === 0) return <p className="form-hint">選択できる項目がありません。</p>;
   const checkedIds = new Set(selected);
   return (
     <div className={styles.choices}>
       {options.map(({ id, name }) => (
-        <label key={id} className="check-field">
+        <label key={id ?? "unassigned"} className="check-field">
           <input type="checkbox" checked={checkedIds.has(id)} onChange={(event) => onChange(
             event.currentTarget.checked ? [...selected, id] : selected.filter((value) => value !== id),
           )} />
@@ -40,23 +42,42 @@ function MasterChoices({ options, selected, onChange }: {
   );
 }
 
-function FilterChoices({ label, options, selected, onChange }: {
+function FilterChoices<Id extends number | null>({ label, options, selected, onChange }: {
   label: string;
-  options: FreeeDealMaster[];
-  selected: number[];
-  onChange: (ids: number[]) => void;
+  options: Choice<Id>[];
+  selected: Id[];
+  onChange: (ids: Id[]) => void;
 }) {
+  const [keyword, setKeyword] = useState("");
+  const terms = keyword.normalize("NFKC").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const visibleOptions = terms.length === 0 ? options : options.filter(({ name }) => {
+    const normalizedName = name.normalize("NFKC").toLowerCase();
+    return terms.every((term) => normalizedName.includes(term));
+  });
+  const checkedIds = new Set(selected);
+  const selectLabel = terms.length === 0 ? "全選択" : "表示中を全選択";
+
   return (
     <fieldset className="form-group">
       <legend>{label}</legend>
+      <div className="form-field">
+        <input type="search" aria-label={`${label}のキーワード`} placeholder="名前で絞り込む" value={keyword}
+          onChange={(event) => setKeyword(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+          }} />
+      </div>
       <div className={styles.choiceActions}>
-        <button type="button" className="dashboard-button secondary" aria-label={`${label}を全選択`}
-          disabled={selected.length === options.length} onClick={() => onChange(options.map(({ id }) => id))}>全選択</button>
+        <button type="button" className="dashboard-button secondary" aria-label={`${label}の${selectLabel}`}
+          disabled={visibleOptions.every(({ id }) => checkedIds.has(id))}
+          onClick={() => onChange([...new Set([...selected, ...visibleOptions.map(({ id }) => id)])])}>{selectLabel}</button>
         <button type="button" className="dashboard-button secondary" aria-label={`${label}を全解除`}
           disabled={selected.length === 0} onClick={() => onChange([])}>全解除</button>
         <span className="form-hint">{selected.length}件選択</span>
       </div>
-      <MasterChoices options={options} selected={selected} onChange={onChange} />
+      {terms.length > 0 && visibleOptions.length === 0
+        ? <p className="form-hint" role="status">キーワードに一致する候補がありません。</p>
+        : <MasterChoices options={visibleOptions} selected={selected} onChange={onChange} />}
     </fieldset>
   );
 }
@@ -333,7 +354,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
               </label>
             </div>
             <div className="field-grid">
-              <FilterChoices label="取引先" options={masters.partners} selected={filters.partnerIds}
+              <FilterChoices label="取引先" options={[{ id: null, name: "未設定" }, ...masters.partners]} selected={filters.partnerIds}
                 onChange={(partnerIds) => setFilters({ ...filters, partnerIds })} />
               <FilterChoices label="勘定科目" options={masters.accountItems} selected={filters.accountItemIds}
                 onChange={(accountItemIds) => setFilters({ ...filters, accountItemIds })} />

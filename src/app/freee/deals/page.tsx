@@ -3,6 +3,7 @@ import { FreeeDealEditor } from "@/components/freee-deal-editor";
 import { APP_NAME } from "@/lib/app-name";
 import { forecastLocation, selectedForecastYear } from "@/lib/forecast-year";
 import { requireSession } from "@/lib/security";
+import { defaultDealSearchStartDate } from "./search-date";
 
 export const metadata = { title: `freee取引 | ${APP_NAME}` };
 export const maxDuration = 120;
@@ -32,7 +33,7 @@ export default async function FreeeDealsPage({ searchParams }: { searchParams: P
         <FreeeDealEditor
           key={session.companyId}
           companyId={session.companyId}
-          defaultFilters={{ startDate: "", endDate: "", partnerIds: [], accountItemIds: [] }}
+          defaultFilters={{ startDate: defaultDealSearchStartDate(), endDate: "", partnerIds: [], accountItemIds: [] }}
         />
       </main>
     </div>
