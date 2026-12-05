@@ -1,7 +1,7 @@
 "use server";
 
 import { FreeeApiError, refreshFreeeTokens } from "@/lib/freee";
-import type { FreeeDealEdit, FreeeDealFilters, FreeeDealPage } from "@/lib/freee-deal-types";
+import type { FreeeDealEdit, FreeeDealFilters, FreeeDealPage, FreeeDealSummary } from "@/lib/freee-deal-types";
 import { FreeeDealChangedError, getFreeeDeal, getFreeeDealMasters, searchFreeeDeals, updateFreeeDeal } from "@/lib/freee-deals";
 import { freeeSettings } from "@/lib/freee-settings";
 import { activeTokens } from "@/lib/forecast-store";
@@ -9,7 +9,6 @@ import { currentSession, getSessionTokens, saveSessionTokens } from "@/lib/secur
 
 type DealContext = { companyId: number; accessToken: string };
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
-type SaveResult = { page: FreeeDealPage | null; refreshError?: string };
 
 const reconnectMessage = "freeeに再ログインしてから、取引を開いてください。";
 const searchError = "取引一覧を取得できませんでした。もう一度検索してください。";
@@ -125,25 +124,19 @@ export async function openDeal(companyId: number, id: number) {
   return runDealAction(companyId, "取引を取得できませんでした。もう一度開いてください。", (context) => getFreeeDeal({ ...context, id }));
 }
 
-export async function saveDeal(companyId: number, id: number, edit: FreeeDealEdit, filters: FreeeDealFilters): Promise<Result<SaveResult>> {
-  if (!isPositiveInteger(id) || !isDealEdit(edit) || !isDealFilters(filters)) {
+export async function saveDeal(companyId: number, id: number, edit: FreeeDealEdit): Promise<Result<FreeeDealSummary>> {
+  if (!isPositiveInteger(id) || !isDealEdit(edit)) {
     return { ok: false, error: "入力内容を確認してください。金額は円単位の整数で入力してください。" };
   }
 
-  return runDealAction<SaveResult>(companyId, saveError, async (context) => {
+  return runDealAction(companyId, saveError, async (context) => {
     const key = `${context.companyId}:${id}`;
     if (pendingUpdates.has(key)) throw new DealActionError("この取引を保存中です。完了してから開き直してください。");
     pendingUpdates.add(key);
     try {
-      await updateFreeeDeal({ ...context, id, edit });
+      return await updateFreeeDeal({ ...context, id, edit });
     } finally {
       pendingUpdates.delete(key);
-    }
-
-    try {
-      return { page: await searchFreeeDeals({ ...context, filters, offset: 0 }) };
-    } catch (error) {
-      return { page: null, refreshError: apiMessage(error, searchError) };
     }
   }, true);
 }

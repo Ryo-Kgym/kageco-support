@@ -202,7 +202,7 @@ export async function getFreeeDeal(connection: AccountingConnection & { id: numb
 
 export async function updateFreeeDeal({ edit, ...connection }:
   AccountingConnection & { id: number; edit: FreeeDealEdit },
-): Promise<void> {
+): Promise<FreeeDealSummary> {
   const { deal, summary } = await readDeal(connection);
   const edits = new Map(edit.details.map((detail) => [detail.id, detail]));
   if (edit.revision !== revisionOf(deal) || edit.details.length !== deal.details.length || edits.size !== deal.details.length) {
@@ -240,13 +240,13 @@ export async function updateFreeeDeal({ edit, ...connection }:
       vat: !taxOrAmountChanged && detail.vat ? detail.vat : undefined,
     };
   });
-  if (!changed) return;
+  if (!changed) return summary;
   if (changedBeyondTags && deal.deal_origin_name === "freee請求書") {
     throw new FreeeDealChangedError("freee請求書から登録された取引はメモタグのみ編集できます。");
   }
 
   const { accessToken, companyId, id, fetcher = fetch } = connection;
-  await accountingRequest(`deals/${id}`, accessToken, fetcher, {
+  const result = await accountingRequest<{ deal: ApiDeal }>(`deals/${id}`, accessToken, fetcher, {
     company_id: companyId,
     type: deal.type,
     issue_date: edit.issueDate,
@@ -255,4 +255,7 @@ export async function updateFreeeDeal({ edit, ...connection }:
     ref_number: deal.ref_number ?? undefined,
     details,
   }, "PUT");
+  const saved = dealSummary(result?.deal, companyId);
+  if (saved.id !== id) throw new FreeeApiError("freeeの取引データを読み取れませんでした。");
+  return saved;
 }

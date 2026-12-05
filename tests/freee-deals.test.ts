@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { applySavedDeal } from "../src/lib/freee-deal-results";
 import { FreeeDealChangedError, getFreeeDeal, getFreeeDealMasters, searchFreeeDeals, updateFreeeDeal } from "../src/lib/freee-deals";
 
 const companyId = 123;
@@ -19,6 +20,19 @@ const apiDeal = {
   partner_id: 2, due_date: "2026-07-31", ref_number: "T-10", receipt_ids: [35],
   payments: [{ id: 60 }], renews: [{ id: 61 }], details: [apiDetail, secondDetail, exemptDetail],
 };
+
+test("updates a visible deal in place and keeps the next search offset safe after a date or filter change", () => {
+  const deal = { id: 5, issueDate: "2026-07-01", partnerId: 2, type: "expense" as const, amount: 1100, accountItemIds: [5] };
+  const nextDeal = { ...deal, id: 6 };
+  const page = { deals: [deal, nextDeal], nextOffset: 25 };
+  const filters = { startDate: "", endDate: "", partnerIds: [2], accountItemIds: [5] };
+  const savedAmount = { ...deal, amount: 1400 };
+
+  assert.deepEqual(applySavedDeal(page, filters, savedAmount), { deals: [savedAmount, nextDeal], nextOffset: 25 });
+  for (const saved of [{ ...deal, issueDate: "2026-07-03" }, { ...deal, partnerId: 3 }, { ...deal, accountItemIds: [8] }]) {
+    assert.deepEqual(applySavedDeal(page, filters, saved), { deals: [saved, nextDeal], nextOffset: 24 });
+  }
+});
 
 test("searches the selected company by issue date and matches any selected ID in each filter", async () => {
   const earlyRows = Array.from({ length: 100 }, (_, index) => ({
@@ -165,7 +179,10 @@ test("updates the whole deal while retaining every detail ID and untouched write
         { id: 19, account_item_id: 7, tax_code: 2, amount: 50, tag_ids: [] },
       ],
     });
-    return Response.json({ deal: apiDeal });
+    return Response.json({ deal: {
+      ...apiDeal, issue_date: "2026-07-02", partner_id: 11, amount: 1031,
+      details: [apiDetail, { ...secondDetail, account_item_id: 9 }, exemptDetail],
+    } });
   };
   const deal = await getFreeeDeal({ ...connection, id: 5, fetcher });
   const details = [
@@ -174,8 +191,11 @@ test("updates the whole deal while retaining every detail ID and untouched write
     deal.details[2],
   ];
   const edit = { revision: deal.revision, issueDate: "2026-07-02", partnerId: 11, details };
-  await updateFreeeDeal({ ...connection, id: 5, fetcher, edit });
+  const saved = await updateFreeeDeal({ ...connection, id: 5, fetcher, edit });
   assert.deepEqual(requests, ["GET", "GET", "PUT"]);
+  assert.deepEqual(saved, {
+    id: 5, type: "expense", issueDate: "2026-07-02", partnerId: 11, amount: 1031, accountItemIds: [5, 9, 7],
+  });
 });
 
 test("refuses a stale edit, a missing detail, and removal of an assigned partner", async () => {
@@ -201,10 +221,22 @@ test("restricts invoice-origin edits to memo tags and skips unchanged submission
   };
   const deal = await getFreeeDeal({ ...connection, id: 5, fetcher });
   assert.equal(deal.memoTagsOnly, true);
-  await updateFreeeDeal({ ...connection, id: 5, fetcher, edit: deal });
+  const unchanged = await updateFreeeDeal({ ...connection, id: 5, fetcher, edit: deal });
+  assert.deepEqual(unchanged, {
+    id: 5, type: "expense", issueDate: "2026-07-01", partnerId: 2, amount: 1700, accountItemIds: [5, 8, 7],
+  });
   await assert.rejects(updateFreeeDeal({ ...connection, id: 5, fetcher, edit: { ...deal, issueDate: "2026-07-03" } }), /メモタグのみ編集/);
   assert.equal(writes, 0);
   const details = [{ ...deal.details[0], tagIds: [11] }, ...deal.details.slice(1)];
   await updateFreeeDeal({ ...connection, id: 5, fetcher, edit: { ...deal, details } });
   assert.equal(writes, 1);
+});
+
+test("rejects an update response for a different deal or company", async () => {
+  for (const invalid of [{ ...apiDeal, id: 6 }, { ...apiDeal, company_id: companyId + 1 }]) {
+    const fetcher: typeof fetch = async (_input, init) => Response.json({ deal: init?.method === "PUT" ? invalid : apiDeal });
+    const deal = await getFreeeDeal({ ...connection, id: 5, fetcher });
+    const edit = { ...deal, issueDate: "2026-07-02" };
+    await assert.rejects(updateFreeeDeal({ ...connection, id: 5, fetcher, edit }), /取引データを読み取れません/);
+  }
 });

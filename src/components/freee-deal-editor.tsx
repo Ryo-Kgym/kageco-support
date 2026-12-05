@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { loadDealMasters, openDeal, saveDeal, searchDeals } from "@/app/freee/deals/actions";
+import { applySavedDeal } from "@/lib/freee-deal-results";
 import type {
   FreeeDeal, FreeeDealDetail, FreeeDealEdit, FreeeDealFilters, FreeeDealMaster,
   FreeeDealMasters, FreeeDealPage,
@@ -246,7 +247,7 @@ function DealDialog({ deal, masters, saving, error, onCancel, onSave }: {
   );
 }
 
-type Results = { filters: FreeeDealFilters; page: FreeeDealPage | null };
+type Results = { filters: FreeeDealFilters; page: FreeeDealPage };
 type RequestKind = "search" | "more" | "open" | "save";
 type MasterState = { status: "loading" } | { status: "failed"; error: string } | { status: "ready"; data: FreeeDealMasters };
 
@@ -260,7 +261,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
   const [listError, setListError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
-  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
   const busy = request !== null;
 
   useEffect(() => {
@@ -275,7 +276,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
 
   async function loadResults(submitted: FreeeDealFilters, offset?: number) {
     if (busy) return;
-    const previous = offset === undefined ? [] : results?.page?.deals ?? [];
+    const previous = offset === undefined ? [] : results?.page.deals ?? [];
     setRequest(offset === undefined ? "search" : "more");
     setListError(null);
     setSaved(false);
@@ -295,7 +296,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
     }
   }
 
-  async function selectDeal(id: number) {
+  async function selectDeal(id: number, button: HTMLButtonElement) {
     if (busy) return;
     setRequest("open");
     setListError(null);
@@ -303,8 +304,12 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
     setSaved(false);
     try {
       const result = await openDeal(companyId, id);
-      if (result.ok) setEditing(result.data);
-      else setListError(result.error);
+      if (result.ok) {
+        editButton.current = button;
+        setEditing(result.data);
+      } else {
+        setListError(result.error);
+      }
     } catch {
       setListError("freeeの取引を取得できませんでした。もう一度お試しください。");
     } finally {
@@ -312,22 +317,28 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
     }
   }
 
+  function closeEditor() {
+    setEditing(null);
+    const button = editButton.current;
+    requestAnimationFrame(() => button?.focus({ preventScroll: true }));
+  }
+
   async function updateDeal(edit: FreeeDealEdit) {
-    if (busy || !editing || !results) return;
-    const submitted = results.filters;
+    if (busy || !editing) return;
     setRequest("save");
     setEditError(null);
     try {
-      const result = await saveDeal(companyId, editing.id, edit, submitted);
+      const result = await saveDeal(companyId, editing.id, edit);
       if (!result.ok) {
         setEditError(result.error);
         return;
       }
-      setEditing(null);
+      setResults((current) => current && {
+        ...current,
+        page: applySavedDeal(current.page, current.filters, result.data),
+      });
+      closeEditor();
       setSaved(true);
-      setResults({ filters: submitted, page: result.data.page });
-      setListError(result.data.refreshError ?? null);
-      requestAnimationFrame(() => resultsHeading.current?.focus());
     } catch {
       setEditError("保存結果を確認できませんでした。取引を開き直して内容を確認してください。");
     } finally {
@@ -353,6 +364,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
   const masters = masterState.data;
   const page = results?.page ?? null;
   const nextOffset = page?.nextOffset ?? null;
+  const searching = request === "search" || request === "more";
   return (
     <div className={styles.editor}>
       <section className="dashboard-panel" aria-labelledby="freee-deal-search-heading">
@@ -393,14 +405,18 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
 
       <section className="dashboard-panel" aria-labelledby="freee-deal-results-heading">
         <header className="panel-heading">
-          <h2 id="freee-deal-results-heading" ref={resultsHeading} tabIndex={-1}>検索結果</h2>
+          <h2 id="freee-deal-results-heading">検索結果</h2>
         </header>
         <div className={styles.resultStatus}>
-          {saved && <p className="dashboard-notice" role="status">freeeの取引を更新しました。</p>}
           {listError && <p className={`dashboard-notice ${styles.error}`} role="alert">{listError}</p>}
-          {request === "open" && <p className="form-hint" role="status">取引の詳細を取得中です。</p>}
-          {(request === "search" || request === "more") && <p className="form-hint" role="status">取引を検索中です。</p>}
-          {request === null && page && <p className="form-hint" role="status">{page.deals.length}件表示</p>}
+          {(page || searching) && (
+            <p className="form-hint" role="status">
+              {page && `${page.deals.length}件表示`}
+              {request === "open" && " · 取引の詳細を取得中です。"}
+              {searching && `${page ? " · " : ""}取引を検索中です。`}
+              {saved && " · freeeの取引を更新しました。"}
+            </p>
+          )}
           {results === null && request === null && !listError && <p className="form-hint">検索条件を指定して検索してください。</p>}
         </div>
         {page && page.deals.length > 0 && (
@@ -425,7 +441,8 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
                     <td>{deal.accountItemIds.map((id) => masterName(masters.accountItems, id)).join("、")}</td>
                     <td className="numeric-cell">{yen.format(deal.amount)}円</td>
                     <td><button type="button" className="dashboard-button secondary" disabled={busy}
-                      aria-label={`${deal.issueDate}の取引 ${deal.id}を編集`} onClick={() => void selectDeal(deal.id)}>編集</button></td>
+                      aria-label={`${deal.issueDate}の取引 ${deal.id}を編集`}
+                      onClick={(event) => void selectDeal(deal.id, event.currentTarget)}>編集</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -433,17 +450,17 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
           </div>
         )}
         {page?.deals.length === 0 && nextOffset === null && <p className="form-hint">条件に一致する取引はありません。</p>}
-        {results && (nextOffset !== null || page === null) && (
+        {results && nextOffset !== null && (
           <div className={`form-footer ${styles.resultActions}`}>
             <button type="button" className="dashboard-button secondary" disabled={busy}
-              onClick={() => void loadResults(results.filters, nextOffset ?? undefined)}>
-              {page === null ? "検索結果を再取得" : page.deals.length === 0 ? "続きから検索" : "さらに表示"}
+              onClick={() => void loadResults(results.filters, nextOffset)}>
+              {results.page.deals.length === 0 ? "続きから検索" : "さらに表示"}
             </button>
           </div>
         )}
       </section>
       {editing && <DealDialog deal={editing} masters={masters} saving={request === "save"} error={editError}
-        onCancel={() => setEditing(null)} onSave={(edit) => void updateDeal(edit)} />}
+        onCancel={closeEditor} onSave={(edit) => void updateDeal(edit)} />}
     </div>
   );
 }
