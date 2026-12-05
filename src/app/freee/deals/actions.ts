@@ -1,6 +1,7 @@
 "use server";
 
 import { FreeeApiError, refreshFreeeTokens } from "@/lib/freee";
+import { getFreeeDealContents } from "@/lib/freee-deal-journal-contents";
 import type { FreeeDealEdit, FreeeDealFilters, FreeeDealPage, FreeeDealSummary } from "@/lib/freee-deal-types";
 import { FreeeDealChangedError, getFreeeDeal, getFreeeDealMasters, searchFreeeDeals, updateFreeeDeal } from "@/lib/freee-deals";
 import { freeeSettings } from "@/lib/freee-settings";
@@ -116,7 +117,16 @@ export async function searchDeals(companyId: number, filters: FreeeDealFilters, 
   if (!isDealFilters(filters) || !Number.isSafeInteger(offset) || offset < 0) {
     return { ok: false, error: "検索条件を確認してください。発生日の終了日は開始日以降にしてください。" };
   }
-  return runDealAction(companyId, searchError, (context) => searchFreeeDeals({ ...context, filters, offset }));
+  return runDealAction(companyId, searchError, async (context) => {
+    const { journalDateRange, ...page } = await searchFreeeDeals({ ...context, filters, offset });
+    if (!journalDateRange) return page;
+    const dealIds = page.deals.map(({ id }) => id);
+    try {
+      return { ...page, contentsByDeal: await getFreeeDealContents({ ...context, ...journalDateRange, dealIds }) };
+    } catch {
+      return { ...page, contentsByDeal: Object.fromEntries(dealIds.map((id) => [id, null])) };
+    }
+  });
 }
 
 export async function openDeal(companyId: number, id: number) {

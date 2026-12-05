@@ -24,13 +24,13 @@ const apiDeal = {
 test("updates a visible deal in place and keeps the next search offset safe after a date or filter change", () => {
   const deal = { id: 5, issueDate: "2026-07-01", partnerId: 2, type: "expense" as const, amount: 1100, accountItemIds: [5] };
   const nextDeal = { ...deal, id: 6 };
-  const page = { deals: [deal, nextDeal], nextOffset: 25 };
+  const page = { deals: [deal, nextDeal], nextOffset: 25, contentsByDeal: { 5: ["カード利用"] } };
   const filters = { startDate: "", endDate: "", partnerIds: [2], accountItemIds: [5] };
   const savedAmount = { ...deal, amount: 1400 };
 
-  assert.deepEqual(applySavedDeal(page, filters, savedAmount), { deals: [savedAmount, nextDeal], nextOffset: 25 });
+  assert.deepEqual(applySavedDeal(page, filters, savedAmount), { ...page, deals: [savedAmount, nextDeal] });
   for (const saved of [{ ...deal, issueDate: "2026-07-03" }, { ...deal, partnerId: 3 }, { ...deal, accountItemIds: [8] }]) {
-    assert.deepEqual(applySavedDeal(page, filters, saved), { deals: [saved, nextDeal], nextOffset: 24 });
+    assert.deepEqual(applySavedDeal(page, filters, saved), { ...page, deals: [saved, nextDeal], nextOffset: 24 });
   }
 });
 
@@ -39,8 +39,8 @@ test("searches the selected company by issue date and matches any selected ID in
     ...apiDeal, id: index + 100, partner_id: 32,
   }));
   const subsequentRows = [
-    { ...apiDeal, id: 6, partner_id: 3, details: [{ ...apiDetail, account_item_id: 99 }] },
-    { ...apiDeal, id: 7, partner_id: 2, details: [apiDetail, { ...secondDetail, account_item_id: 5 }] },
+    { ...apiDeal, id: 6, partner_id: 3, details: [{ ...apiDetail, account_item_id: 99 }], payments: [{ date: "2026-12-01" }] },
+    { ...apiDeal, id: 7, partner_id: 2, details: [apiDetail, { ...secondDetail, account_item_id: 5 }], payments: [{ date: "2026-08-10" }] },
     { ...apiDeal, id: 8, partner_id: 3, details: [apiDetail, secondDetail] },
     { ...apiDeal, id: 9, partner_id: null },
   ];
@@ -65,6 +65,7 @@ test("searches the selected company by issue date and matches any selected ID in
   assert.deepEqual(requests, ["0", "100"]);
   assert.deepEqual(page.deals.map(({ id, accountItemIds }) => [id, accountItemIds]), [[7, [5]], [8, [5, 8]]]);
   assert.equal(page.nextOffset, null);
+  assert.deepEqual(page.journalDateRange, { startDate: "2026-07-01", endDate: "2026-08-10" });
 });
 
 test("passes single filters to freee, paginates deals, and includes unassigned deals when filters are clear", async () => {

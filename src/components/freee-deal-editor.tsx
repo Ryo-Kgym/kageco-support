@@ -276,7 +276,8 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
 
   async function loadResults(submitted: FreeeDealFilters, offset?: number) {
     if (busy) return;
-    const previous = offset === undefined ? [] : results?.page.deals ?? [];
+    const previousPage = offset === undefined ? undefined : results?.page;
+    const previous = previousPage?.deals ?? [];
     setRequest(offset === undefined ? "search" : "more");
     setListError(null);
     setSaved(false);
@@ -287,7 +288,11 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
         return;
       }
       const seen = new Set(previous.map(({ id }) => id));
-      const page = { ...result.data, deals: [...previous, ...result.data.deals.filter(({ id }) => !seen.has(id))] };
+      const page = {
+        ...result.data,
+        deals: [...previous, ...result.data.deals.filter(({ id }) => !seen.has(id))],
+        contentsByDeal: { ...previousPage?.contentsByDeal, ...result.data.contentsByDeal },
+      };
       setResults({ filters: submitted, page });
     } catch {
       setListError("freeeの取引一覧を取得できませんでした。もう一度お試しください。");
@@ -363,6 +368,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
 
   const masters = masterState.data;
   const page = results?.page ?? null;
+  const contentsByDeal = page?.contentsByDeal ?? {};
   const nextOffset = page?.nextOffset ?? null;
   const searching = request === "search" || request === "more";
   return (
@@ -428,6 +434,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
                   <th scope="col">収支</th>
                   <th scope="col">取引先</th>
                   <th scope="col">勘定科目</th>
+                  <th scope="col">取引内容</th>
                   <th scope="col" className="numeric-cell">金額（税込）</th>
                   <th scope="col">操作</th>
                 </tr>
@@ -439,6 +446,9 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
                     <td>{deal.type === "income" ? "収入" : "支出"}</td>
                     <td>{deal.partnerId === null ? "未設定" : masterName(masters.partners, deal.partnerId)}</td>
                     <td>{deal.accountItemIds.map((id) => masterName(masters.accountItems, id)).join("、")}</td>
+                    <td className={styles.dealContents}>
+                      {contentsByDeal[deal.id] === null ? "取得できません" : contentsByDeal[deal.id]?.join("\n") || "—"}
+                    </td>
                     <td className="numeric-cell">{yen.format(deal.amount)}円</td>
                     <td><button type="button" className="dashboard-button secondary" disabled={busy}
                       aria-label={`${deal.issueDate}の取引 ${deal.id}を編集`}

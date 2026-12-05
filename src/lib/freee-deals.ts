@@ -38,6 +38,8 @@ type ApiDeal = {
   partner_id?: number | null;
   amount: number;
   details: ApiDetail[];
+  payments?: { date?: string | null }[] | null;
+  renews?: { update_date?: string | null }[] | null;
   due_date?: string | null;
   ref_number?: string | null;
   deal_origin_name?: string | null;
@@ -123,7 +125,9 @@ function dealSummary(deal: ApiDeal, companyId: number): FreeeDealSummary {
 
 export async function searchFreeeDeals({
   accessToken, companyId, fetcher = fetch, filters, offset,
-}: AccountingConnection & { filters: FreeeDealFilters; offset: number }): Promise<FreeeDealPage> {
+}: AccountingConnection & { filters: FreeeDealFilters; offset: number }): Promise<FreeeDealPage & {
+  journalDateRange: { startDate: string; endDate: string } | null;
+}> {
   const query = companyQuery(companyId);
   if (filters.startDate) query.set("start_issue_date", filters.startDate);
   if (filters.endDate) query.set("end_issue_date", filters.endDate);
@@ -136,6 +140,14 @@ export async function searchFreeeDeals({
   const partnerIds = new Set(filters.partnerIds);
   const accountItemIds = new Set(filters.accountItemIds);
   const deals: FreeeDealSummary[] = [];
+  const journalDates: string[] = [];
+  function finish(nextOffset: number | null) {
+    const dates = journalDates.sort();
+    const startDate = dates[0];
+    const endDate = dates.at(-1);
+    return { deals, nextOffset, journalDateRange: startDate && endDate ? { startDate, endDate } : null };
+  }
+
   let nextOffset = offset;
   for (let page = 0; page < apiDealPagesPerSearch; page += 1) {
     query.set("offset", String(nextOffset));
@@ -148,15 +160,22 @@ export async function searchFreeeDeals({
       if (partnerIds.size && !partnerIds.has(deal.partnerId)) continue;
       if (accountItemIds.size && !deal.accountItemIds.some((id) => accountItemIds.has(id))) continue;
       deals.push(deal);
+      journalDates.push(deal.issueDate);
+      // A statement can be linked to a payment or renewal outside the deal date.
+      const paymentDates = Array.isArray(row.payments) ? row.payments.map((payment) => payment?.date) : [];
+      const renewalDates = Array.isArray(row.renews) ? row.renews.map((renewal) => renewal?.update_date) : [];
+      for (const date of [...paymentDates, ...renewalDates]) {
+        if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) journalDates.push(date);
+      }
       if (deals.length === resultPageSize) {
         const mayHaveMore = index + 1 < rows.length || !allRowsRead;
-        return { deals, nextOffset: mayHaveMore ? nextOffset + index + 1 : null };
+        return finish(mayHaveMore ? nextOffset + index + 1 : null);
       }
     }
-    if (allRowsRead) return { deals, nextOffset: null };
+    if (allRowsRead) return finish(null);
     nextOffset += rows.length;
   }
-  return { deals, nextOffset };
+  return finish(nextOffset);
 }
 
 function revisionOf(deal: ApiDeal) {

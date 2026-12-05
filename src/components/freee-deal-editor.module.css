@@ -57,6 +57,13 @@
   overflow-wrap: anywhere;
 }
 
+.dealContents {
+  min-width: 12rem;
+  max-width: 28rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .resultTable tr[data-deal-type="expense"] {
   background-color: #fef0f0;
 }

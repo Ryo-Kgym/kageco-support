@@ -25,7 +25,11 @@ export type FreeeDealSummary = {
   accountItemIds: number[];
 };
 
-export type FreeeDealPage = { deals: FreeeDealSummary[]; nextOffset: number | null };
+export type FreeeDealPage = {
+  deals: FreeeDealSummary[];
+  nextOffset: number | null;
+  contentsByDeal?: Record<string, string[] | null>;
+};
 
 export type FreeeDealDetail = {
   id: number;
