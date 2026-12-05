@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { loadDealMasters, openDeal, saveDeal, searchDeals } from "@/app/freee/deals/actions";
 import type {
   FreeeDeal, FreeeDealDetail, FreeeDealEdit, FreeeDealFilters, FreeeDealMaster,
@@ -20,6 +20,25 @@ function includeExisting(options: FreeeDealMaster[], ids: number[]) {
 }
 
 type Choice<Id extends number | null> = { id: Id; name: string };
+
+function choicesMatchingKeyword<T extends { name: string }>(options: T[], keyword: string): T[] {
+  const terms = keyword.normalize("NFKC").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return options;
+  return options.filter(({ name }) => {
+    const normalizedName = name.normalize("NFKC").toLowerCase();
+    return terms.every((term) => normalizedName.includes(term));
+  });
+}
+
+function ChoiceKeywordInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <input type="search" aria-label={`${label}のキーワード`} placeholder="名前で絞り込む" value={value}
+      onChange={(event) => onChange(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+      }} />
+  );
+}
 
 function MasterChoices<Id extends number | null>({ options, selected, onChange }: {
   options: Choice<Id>[];
@@ -49,23 +68,16 @@ function FilterChoices<Id extends number | null>({ label, options, selected, onC
   onChange: (ids: Id[]) => void;
 }) {
   const [keyword, setKeyword] = useState("");
-  const terms = keyword.normalize("NFKC").toLowerCase().trim().split(/\s+/).filter(Boolean);
-  const visibleOptions = terms.length === 0 ? options : options.filter(({ name }) => {
-    const normalizedName = name.normalize("NFKC").toLowerCase();
-    return terms.every((term) => normalizedName.includes(term));
-  });
+  const hasKeyword = keyword.trim() !== "";
+  const visibleOptions = choicesMatchingKeyword(options, keyword);
   const checkedIds = new Set(selected);
-  const selectLabel = terms.length === 0 ? "全選択" : "表示中を全選択";
+  const selectLabel = hasKeyword ? "表示中を全選択" : "全選択";
 
   return (
     <fieldset className="form-group">
       <legend>{label}</legend>
       <div className="form-field">
-        <input type="search" aria-label={`${label}のキーワード`} placeholder="名前で絞り込む" value={keyword}
-          onChange={(event) => setKeyword(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
-          }} />
+        <ChoiceKeywordInput label={label} value={keyword} onChange={setKeyword} />
       </div>
       <div className={styles.choiceActions}>
         <button type="button" className="dashboard-button secondary" aria-label={`${label}の${selectLabel}`}
@@ -75,31 +87,44 @@ function FilterChoices<Id extends number | null>({ label, options, selected, onC
           disabled={selected.length === 0} onClick={() => onChange([])}>全解除</button>
         <span className="form-hint">{selected.length}件選択</span>
       </div>
-      {terms.length > 0 && visibleOptions.length === 0
+      {hasKeyword && visibleOptions.length === 0
         ? <p className="form-hint" role="status">キーワードに一致する候補がありません。</p>
         : <MasterChoices options={visibleOptions} selected={selected} onChange={onChange} />}
     </fieldset>
   );
 }
 
-function MasterSelect({ label, name, options, selected, allowEmpty = false, disabled = false }: {
+function MasterSelect({ label, name, options, selected, allowEmpty = false, disabled = false, searchable = false }: {
   label: string;
   name: string;
   options: FreeeDealMaster[];
   selected: number | null;
   allowEmpty?: boolean;
   disabled?: boolean;
+  searchable?: boolean;
 }) {
+  const selectId = useId();
+  const [value, setValue] = useState(selected === null ? "" : String(selected));
+  const [keyword, setKeyword] = useState("");
+  const allOptions = includeExisting(options, selected === null ? [] : [selected]);
+  const matches = choicesMatchingKeyword(allOptions, keyword);
+  const currentOption = allOptions.find(({ id }) => String(id) === value);
+  const keepCurrent = currentOption && !matches.includes(currentOption);
+
   return (
-    <label className="form-field">
-      <span>{label}</span>
-      <select name={name} defaultValue={selected ?? ""} required={!allowEmpty} disabled={disabled}>
+    <div className="form-field">
+      <label htmlFor={selectId}>{label}</label>
+      {searchable && !disabled && <ChoiceKeywordInput label={label} value={keyword} onChange={setKeyword} />}
+      <select id={selectId} name={name} value={value} required={!allowEmpty} disabled={disabled}
+        onChange={(event) => setValue(event.currentTarget.value)}>
         {allowEmpty && <option value="">未設定</option>}
-        {includeExisting(options, selected === null ? [] : [selected]).map(({ id, name }) => (
+        {keepCurrent && <option value={currentOption.id}>{currentOption.name}</option>}
+        {matches.map(({ id, name }) => (
           <option key={id} value={id}>{name}</option>
         ))}
       </select>
-    </label>
+      {keyword.trim() !== "" && matches.length === 0 && <p className="form-hint" role="status">キーワードに一致する候補がありません。</p>}
+    </div>
   );
 }
 
@@ -117,7 +142,7 @@ function DetailFields({ detail, masters, index, memoTagsOnly }: {
       <legend>明細行 {index + 1}</legend>
       <div className="field-grid">
         <MasterSelect label="勘定科目" name={`${prefix}-account`} options={masters.accountItems} selected={detail.accountItemId}
-          disabled={memoTagsOnly} />
+          disabled={memoTagsOnly} searchable />
         <MasterSelect label="税区分" name={`${prefix}-tax`} options={masters.taxes} selected={detail.taxCode} disabled={memoTagsOnly} />
         <label className="form-field">
           <span>金額（税込・円）</span>
