@@ -393,7 +393,7 @@ export function FreeeDealEditor({ companyId, defaultFilters }: { companyId: numb
               </thead>
               <tbody>
                 {page.deals.map((deal) => (
-                  <tr key={deal.id}>
+                  <tr key={deal.id} data-deal-type={deal.type}>
                     <th scope="row">{deal.issueDate}</th>
                     <td>{deal.type === "income" ? "収入" : "支出"}</td>
                     <td>{deal.partnerId === null ? "未設定" : masterName(masters.partners, deal.partnerId)}</td>

@@ -57,6 +57,14 @@
   overflow-wrap: anywhere;
 }
 
+.resultTable tr[data-deal-type="expense"] {
+  background-color: #fef0f0;
+}
+
+.resultTable tr[data-deal-type="income"] {
+  background-color: #edf5ff;
+}
+
 .error:global(.dashboard-notice) {
   border-color: #edc8bd;
   background: #fff3ef;
