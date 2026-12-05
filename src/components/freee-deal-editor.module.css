@@ -1,0 +1,141 @@
+.editor {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.choiceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.choices {
+  max-height: 12rem;
+  overflow-y: auto;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  scrollbar-color: #7d8ea4 var(--canvas);
+}
+
+.choices > label {
+  overflow-wrap: anywhere;
+}
+
+.choices > label + label {
+  border-top: 1px solid var(--line);
+}
+
+.editor :global(.dashboard-button):disabled {
+  border-color: var(--line);
+  background: var(--canvas);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.resultStatus {
+  display: grid;
+  gap: 8px;
+}
+
+.resultActions {
+  margin-top: 12px;
+}
+
+.resultTable td:nth-child(4) {
+  min-width: 9rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dealContents {
+  min-width: 12rem;
+  max-width: 28rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.resultTable tr[data-deal-type="expense"] {
+  background-color: #fef0f0;
+}
+
+.resultTable tr[data-deal-type="income"] {
+  background-color: #edf5ff;
+}
+
+.error:global(.dashboard-notice) {
+  border-color: #edc8bd;
+  background: #fff3ef;
+  color: #83341f;
+}
+
+.dialog {
+  width: min(48rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: var(--panel-padding);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: rgb(24 40 59 / 45%);
+}
+
+.detail:global(.form-group) {
+  margin-top: 6px;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.detail > legend {
+  margin-bottom: 0;
+  padding-inline: 6px;
+}
+
+.description {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #7d8ea4;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.tags {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tags > summary {
+  min-height: 44px;
+  padding-block: 10px;
+  color: var(--secondary);
+  font-size: .9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tags > p {
+  margin-bottom: 6px;
+}
+
+.editActions {
+  gap: 8px;
+}

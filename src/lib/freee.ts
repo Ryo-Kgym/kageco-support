@@ -101,7 +101,7 @@ const knownErrorCodes = new Set([
   "user_do_not_have_permission",
 ]);
 
-async function requestJson<T>(url: string, init: RequestInit, fetcher: Fetch): Promise<T> {
+async function requestFreee(url: string, init: RequestInit, fetcher: Fetch): Promise<Response> {
   let response: Response;
   try {
     response = await fetcher(url, {
@@ -130,6 +130,11 @@ async function requestJson<T>(url: string, init: RequestInit, fetcher: Fetch): P
     throw new FreeeApiError(`freee APIの処理に失敗しました（HTTP ${response.status}）。`, response.status, code);
   }
 
+  return response;
+}
+
+async function requestJson<T>(url: string, init: RequestInit, fetcher: Fetch): Promise<T> {
+  const response = await requestFreee(url, init, fetcher);
   try {
     return (await response.json()) as T;
   } catch {
@@ -223,16 +228,28 @@ export async function revokeFreeeTokens(tokens: FreeeTokens, fetcher: Fetch = fe
   return results.every(Boolean);
 }
 
-function accountingRequest<T>(path: string, accessToken: string, fetcher: Fetch, searchBody?: Record<string, unknown>): Promise<T> {
+export function accountingRequest<T>(path: string, accessToken: string, fetcher: Fetch, body?: Record<string, unknown>, method = body ? "POST" : "GET"): Promise<T> {
   return requestJson<T>(`${ACCOUNTING_ORIGIN}/api/1/${path}`, {
-    method: searchBody ? "POST" : "GET",
+    method,
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: "application/json",
-      ...(searchBody && { "Content-Type": "application/json" }),
+      ...(body && { "Content-Type": "application/json" }),
     },
-    body: searchBody ? JSON.stringify(searchBody) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   }, fetcher);
+}
+
+export async function accountingCsv(path: string, accessToken: string, fetcher: Fetch): Promise<string> {
+  const response = await requestFreee(`${ACCOUNTING_ORIGIN}/api/1/${path}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: "text/csv" },
+  }, fetcher);
+  try {
+    return await response.text();
+  } catch {
+    throw new FreeeApiError("freeeの仕訳帳を読み取れませんでした。");
+  }
 }
 
 export async function getFreeeCompany({ accessToken, companyId, fetcher = fetch }: {
