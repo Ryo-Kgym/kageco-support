@@ -223,15 +223,15 @@ export async function revokeFreeeTokens(tokens: FreeeTokens, fetcher: Fetch = fe
   return results.every(Boolean);
 }
 
-function accountingRequest<T>(path: string, accessToken: string, fetcher: Fetch, searchBody?: Record<string, unknown>): Promise<T> {
+export function accountingRequest<T>(path: string, accessToken: string, fetcher: Fetch, body?: Record<string, unknown>, method = body ? "POST" : "GET"): Promise<T> {
   return requestJson<T>(`${ACCOUNTING_ORIGIN}/api/1/${path}`, {
-    method: searchBody ? "POST" : "GET",
+    method,
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: "application/json",
-      ...(searchBody && { "Content-Type": "application/json" }),
+      ...(body && { "Content-Type": "application/json" }),
     },
-    body: searchBody ? JSON.stringify(searchBody) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   }, fetcher);
 }
 

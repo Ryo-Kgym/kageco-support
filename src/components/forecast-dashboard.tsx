@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { MonthlyChart } from "@/components/monthly-chart";
 import { APP_NAME } from "@/lib/app-name";
@@ -969,6 +970,7 @@ export function ForecastDashboard({
             <a href="#monthly">月ごとの収支</a>
             <a href="#settings">予測の前提</a>
             <a href="#freee">freee連携</a>
+            {connection.connected && <Link href={`/freee/deals?year=${year}`}>freee取引</Link>}
           </nav>
           <form className="topbar-session" action={actions.logout}><button type="submit" className="dashboard-button secondary">ログアウト</button></form>
         </div>

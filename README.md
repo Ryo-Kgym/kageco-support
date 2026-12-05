@@ -25,6 +25,14 @@ npm run dev
 
 試算の対象は単一事業所です。消費税は通年で同じ申告方式を使い、簡易課税では1つの事業区分を扱います。一般課税で配分後の控除額を仕訳から確定できない場合は未算出になります。所得税・ふるさと納税は給与所得と事業所得を対象にしています。
 
+### freee取引を検索・編集する
+
+freeeアプリの権限設定で、取引の参照と更新、取引先とメモタグの参照を追加してください。設定を変更した場合は、アプリからfreeeに再ログインしてください。 [freee APIの権限](https://developer.freee.co.jp/reference/authority-and-error)
+
+ダッシュボードの「freee取引」から、ログイン中の事業所に登録された収入・支出の取引を検索できます。検索条件の取引先と勘定科目は複数選択でき、全解除するとその項目の絞り込みが外れます。取引を保存すると、同じ条件で一覧を再取得します。
+
+freeeの取引更新APIは、消費税の計算に内税方式を使います。freee請求書から登録した取引では、この画面の編集項目のうちメモタグだけを更新できます。 [freee会計APIリファレンス](https://developer.freee.co.jp/reference/accounting)
+
 ### Vercelにデプロイする
 
 Node.js 24を選び、Productionの `APP_ORIGIN` に本番オリジンを末尾の `/` なしで設定します。`FREEE_CLIENT_ID`、`FREEE_CLIENT_SECRET`、`SESSION_SECRET` はProductionのSecretに設定し、freeeのOAuthアプリに本番オリジンの `/freee/callback` を登録します。Vercelの実行インスタンスが切り替わると、同期結果や予測の入力をやり直す場合があります。
